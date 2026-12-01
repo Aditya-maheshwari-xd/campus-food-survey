@@ -1,0 +1,29 @@
+Responses = COUNTROWS ( clean_responses )
+
+Avg Overall = AVERAGE ( clean_responses[overall] )
+
+% Satisfied =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( clean_responses ), clean_responses[overall] >= 4 ),
+    [Responses]
+)
+
+% Dissatisfied =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( clean_responses ), clean_responses[overall] <= 2 ),
+    [Responses]
+)
+
+Avg Hygiene = AVERAGE ( clean_responses[hygiene] )
+
+Avg Cafe Value = AVERAGE ( clean_responses[cafe_value] )
+
+Mess Index = AVERAGE ( clean_responses[mess_index] )
+
+-- Net satisfaction: % satisfied minus % dissatisfied
+Net Satisfaction = [% Satisfied] - [% Dissatisfied]
+
+Issue Points = SUM ( Issues[points] )
+
+Hygiene Gap vs Campus =
+[Avg Hygiene] - CALCULATE ( [Avg Hygiene], ALL ( clean_responses[hostel] ) )
