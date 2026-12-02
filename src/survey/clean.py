@@ -1,12 +1,13 @@
 """Clean and code the raw Google Forms export.
 
 Steps
-1. Rename long question text to short column names.
+1. Check every expected question is present, then rename long question text to short column names.
 2. Standardise hostel names ("Block A", "a", "A block" -> "A") and year ("2nd year" -> 2).
 3. Remove exact duplicate submissions (same answers submitted twice).
-4. Flag straight-liners (identical answer on all 8 rating questions) and drop them.
-5. Code open-ended suggestions into themes with keyword rules.
-6. Derive: mess_index (mean of 7 attributes) and satisfied (overall >= 4).
+4. Treat ratings outside 1-5 as skipped answers.
+5. Flag straight-liners (identical answer on all 8 rating questions) and drop them.
+6. Code open-ended suggestions into themes with keyword rules.
+7. Derive: mess_index (mean of 7 attributes) and satisfied (overall >= 4).
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ class CleaningLog:
     duplicates_removed: int = 0
     straight_liners_removed: int = 0
     missing_ratings_filled: int = 0
+    out_of_range_ratings: int = 0
     final_rows: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -91,8 +93,32 @@ def code_theme(text) -> str:
     return "Other"
 
 
+class FormatError(ValueError):
+    """The input file doesn't look like an export of this survey's Google Form."""
+
+
+def check_columns(raw: pd.DataFrame) -> None:
+    """Fail early, naming every question that is missing from the export.
+
+    Google Forms uses the question text as the column header, so editing a
+    question in the form silently changes the header. Without this check the
+    pipeline stops with a bare pandas KeyError.
+    """
+    headers = {str(c).strip() for c in raw.columns}
+    missing = [q for q in RENAME if q not in headers]
+    if missing:
+        listed = "\n".join(f"  - {q}" for q in missing)
+        raise FormatError(
+            f"{len(missing)} expected question(s) not found in the input file:\n{listed}\n"
+            "Check that the file is the Google Forms CSV export and that the question "
+            "text matches survey/questionnaire.md."
+        )
+
+
 def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, CleaningLog]:
     log = CleaningLog(raw_rows=len(raw))
+    raw = raw.rename(columns=lambda c: str(c).strip())
+    check_columns(raw)
     df = raw.rename(columns=RENAME)[list(RENAME.values())].copy()
 
     before = len(df)
@@ -106,6 +132,13 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, CleaningLog]:
 
     for c in RATINGS + ["cafe_value", "meals_per_day"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
+
+    # Ratings are on a 1-5 scale. Anything else (a typo in a merged sheet, a 0
+    # for "not applicable") is treated as a skipped answer rather than averaged in.
+    scale = RATINGS + ["cafe_value"]
+    bad = df[scale].notna() & ~df[scale].isin([1, 2, 3, 4, 5])
+    log.out_of_range_ratings = int(bad.sum().sum())
+    df[scale] = df[scale].mask(bad)
 
     straight = df[RATINGS].nunique(axis=1, dropna=True).eq(1) & df[RATINGS].notna().all(axis=1)
     log.straight_liners_removed = int(straight.sum())

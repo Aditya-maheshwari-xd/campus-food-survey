@@ -7,6 +7,7 @@
 - Raw responses: 218
 - Duplicate submissions removed: 4
 - Straight-line responses removed: 4
+- Ratings outside the 1-5 scale treated as skipped: 0
 - Skipped rating answers filled with the respondent's own mean: 9
 - **Responses analysed: 210**
 

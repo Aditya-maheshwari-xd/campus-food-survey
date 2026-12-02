@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from . import analysis
-from .clean import ATTRIBUTE_LABELS, clean
+from .clean import ATTRIBUTE_LABELS, FormatError, clean
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "data" / "raw" / "sample_responses.csv"
@@ -119,6 +119,7 @@ def write_findings(df, log, scores, issues, tests, drivers, themes, is_sample: b
         f"- Raw responses: {log.raw_rows}",
         f"- Duplicate submissions removed: {log.duplicates_removed}",
         f"- Straight-line responses removed: {log.straight_liners_removed}",
+        f"- Ratings outside the 1-5 scale treated as skipped: {log.out_of_range_ratings}",
         f"- Skipped rating answers filled with the respondent's own mean: {log.missing_ratings_filled}",
         f"- **Responses analysed: {log.final_rows}**", "",
         "## Headline numbers", "",
@@ -167,7 +168,10 @@ def main() -> None:
     (ROOT / "data" / "processed").mkdir(parents=True, exist_ok=True)
 
     raw = pd.read_csv(args.input)
-    df, log = clean(raw)
+    try:
+        df, log = clean(raw)
+    except FormatError as e:
+        raise SystemExit(f"error: {args.input}: {e}")
     df.to_csv(ROOT / "data" / "processed" / "clean_responses.csv", index=False)
 
     scores = analysis.attribute_scores(df)

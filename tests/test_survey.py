@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from survey import analysis
-from survey.clean import clean, code_theme, standardise_hostel, standardise_year
+from survey.clean import FormatError, clean, code_theme, standardise_hostel, standardise_year
 from survey.sample_data import generate
 
 
@@ -79,3 +79,31 @@ def test_sample_data_pattern_is_found(cleaned):
     df, _ = cleaned
     names = {t.name: t for t in analysis.run_tests(df)}
     assert names["Is hygiene rated lower in Block C?"].significant
+
+
+def test_missing_question_gives_a_clear_error():
+    raw = generate(n=20, seed=1).drop(columns=["Hygiene and cleanliness", "Value for money"])
+    with pytest.raises(FormatError) as err:
+        clean(raw)
+    msg = str(err.value)
+    assert "2 expected question(s)" in msg
+    assert "Hygiene and cleanliness" in msg and "Value for money" in msg
+
+
+def test_header_whitespace_is_ignored():
+    raw = generate(n=20, seed=1)
+    raw = raw.rename(columns={"Portion size": "Portion size "})
+    df, _ = clean(raw)
+    assert "portion" in df.columns
+
+
+def test_out_of_range_ratings_are_treated_as_skipped():
+    raw = generate(n=60, seed=3)
+    raw.loc[0, "Taste of food"] = 7
+    raw.loc[1, "Meal timings"] = 0
+    raw.loc[2, "How would you rate cafe prices compared to the quality you get?"] = -1
+    df, log = clean(raw)
+    assert log.out_of_range_ratings == 3
+    for col in ["taste", "timings", "overall"]:
+        assert df[col].dropna().between(1, 5).all()
+    assert df["cafe_value"].dropna().between(1, 5).all()
